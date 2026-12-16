@@ -1,0 +1,42 @@
+name: Build V2 image (ACR Tasks blocked on student subscription)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (v2 or v2b)
+        required: true
+        default: v2
+      title:
+        description: Visible page title
+        required: true
+        default: EFREI Photo Lab
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: lab-azure
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push V2 image
+        shell: bash
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          set -euo pipefail
+          sed -i "s|<h1>EFREI Photo Lab</h1>|<h1>${TITLE}</h1>|" v2/index.html
+          registry="$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)"
+          az acr login --name "$ACR_NAME"
+          docker build --platform linux/amd64 -f v2/Dockerfile.azure -t "$registry/photolab:$TAG" v2
+          docker push "$registry/photolab:$TAG"
+          az acr repository show --name "$ACR_NAME" --image "photolab:$TAG" --query digest -o tsv
