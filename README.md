@@ -1,29 +1,37 @@
-# Photo Lab V3 - complete reference repository
+# Photo Lab – Azure V1 → V2 → V3
 
-This archive contains a working reference to compare with your V2 implementation.
-Use Photo_Lab_Student_Guide.pdf for the full assignment and cloud configuration.
+EFREI – UE3.5 Cloud Infrastructure & DevOps – groupe b01 – Amine Tlili
 
-## Start
-1. Extract the archive, including hidden .github and .gitignore files.
-2. Copy its CONTENTS to the Git repository root. Do not nest the repository inside this folder.
-3. Keep only .github/workflows/aws.yml OR azure.yml for your selected cloud, before your first push.
-4. From app/, create a Python 3.12 virtual environment, install requirements-dev.txt,
-   and run python -m pytest -q. Expected: 14 tests.
-5. For a local demo set PHOTO_BACKEND=memory, GENAI_ENABLED=false and a fresh
-   LAB_ACCESS_TOKEN of at least 24 characters. Run python -m uvicorn app:app.
-   Open http://127.0.0.1:8000/. The app does not load .env automatically.
-6. Configure model access, runtime identity, CI OIDC identity and GitHub environment
-   variables/secrets exactly as listed in the PDF before deploying.
+Service photo : upload d'une image, vignette, métadonnées, puis (V3) analyse par IA générative.
+Les données (Blob `photos` privé + Cosmos DB `photolab/photos`) restent les mêmes d'une version à l'autre ; seul le calcul change.
 
-## Contents
-- app/: FastAPI UI/API, requirements, tests, sample, cloud adapters and Dockerfiles.
-- infra/: CloudFormation (AWS) and ARM JSON (Azure) for separate V3 compute.
-- .github/workflows/: test, OIDC login, image build/push, IaC deployment and smoke test.
-- bootstrap/aws-ci-policy.json: scope and replace all placeholders before use.
-- tools/: deployment scripts and real-cloud upload/read smoke test.
+| Version | Calcul | Nouveauté |
+|---|---|---|
+| V1 | Azure Functions Flex Consumption (`func-photo-v1-b01-m3rg`) | upload, vignette, identité managée système |
+| V2 | Azure Container Apps (`ca-photo-v2-b01`) | image Docker dans ACR, vignette noir et blanc, identité runtime `id-photo-runtime-b01` |
+| V3 | Azure Container Apps (`ca-photo-v3-b01`) | analyse Azure OpenAI (`gpt-41-mini-vision`), CI/CD GitHub Actions + OIDC + ARM |
 
-Storage, registries, identities and model access must already exist from V1/V2 and
-bootstrap. The templates reuse them. No cloud credentials are included.
-An upload does not call the model; the user triggers analysis separately.
-Memory tests and mocked analysis do not verify real IAM or model access.
-Never commit tokens or cloud keys. Follow the PDF cleanup instructions.
+Région : Germany West Central (policy de l'abonnement Azure for Students).
+
+## Contenu du dépôt
+
+- `app/` – application V3 (FastAPI), tests `pytest` (`app/tests`)
+- `v2/` – source du conteneur V2 (`Dockerfile.azure`, port 8000)
+- `infra/azure-v3.json` – template ARM de la Container App V3
+- `tools/deploy_azure.py`, `tools/smoke.py` – déploiement ARM et test de fumée
+- `.github/workflows/azure.yml` – tests → (main uniquement) login OIDC → build/push ACR tag = SHA → ARM `photolab-v3` → smoke test
+- `.github/workflows/build-v2.yml` – construction de l'image V2 (ACR Tasks est bloqué sur l'abonnement étudiant)
+
+## Pipeline
+
+- Pull request : seul le job `test` tourne ; `deploy` est sauté.
+- Push sur `main` : `test` puis `deploy` (environnement GitHub `lab-azure`).
+- Authentification Azure sans secret : identité `id-photo-ci-b01` + identifiant fédéré
+  (sujet `repo:AmineTlili@93817600/photo-lab@1499304663:environment:lab-azure`, format avec identifiants immuables envoyé par GitHub).
+- Le seul secret est `LAB_ACCESS_TOKEN` (secret d'environnement), jamais dans le code.
+
+## Lancer les tests
+
+```bash
+cd app && pip install -r requirements-dev.txt && python -m pytest -q
+```
